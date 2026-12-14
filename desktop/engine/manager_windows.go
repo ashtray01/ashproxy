@@ -24,8 +24,11 @@ type Snapshot struct {
 	State, Detail string
 	Config        Config
 	Uptime        int
+	SampleTime    int64
 	RX, TX        uint64
 	Totals        Totals
+	Today         uint64
+	RetryIn       int
 	History       []Sample
 	Logs          []string
 	Clients       []Client
@@ -54,6 +57,8 @@ type Manager struct {
 	current   *session
 	configErr error
 	stopped   bool
+	closed    bool
+	watch     recovery
 }
 
 func (m *Manager) openHistory() error {
@@ -70,6 +75,7 @@ func (m *Manager) openHistory() error {
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.closed = true
 	_ = m.stop()
 	if m.ledger != nil {
 		m.ledger.db.Close()
@@ -140,6 +146,9 @@ func (w *output) line(line string) {
 }
 
 func (m *Manager) start(c Config) error {
+	if m.closed {
+		return os.ErrClosed
+	}
 	if m.configErr != nil {
 		return m.configErr
 	}
@@ -221,6 +230,7 @@ func (m *Manager) start(c Config) error {
 					return err
 				}
 				if ready {
+					m.watch.armed = true
 					return nil
 				}
 			}
@@ -245,6 +255,7 @@ func (s *session) diagnostic() string {
 }
 
 func (m *Manager) stop() error {
+	m.watch = recovery{}
 	s := m.current
 	if s == nil {
 		return nil
@@ -267,8 +278,17 @@ func (m *Manager) stop() error {
 	<-s.done
 	return nil
 }
-func (m *Manager) Start() error { m.mu.Lock(); defer m.mu.Unlock(); return m.start(m.config) }
-func (m *Manager) Stop() error  { m.mu.Lock(); defer m.mu.Unlock(); return m.stop() }
+func (m *Manager) Start() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.watch = recovery{}
+	if m.live() {
+		m.watch.armed = true
+		return nil
+	}
+	return m.start(m.config)
+}
+func (m *Manager) Stop() error { m.mu.Lock(); defer m.mu.Unlock(); return m.stop() }
 func (m *Manager) Restart() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -352,6 +372,9 @@ func (m *Manager) save(c Config) error {
 		}
 		return err
 	}
+	if !c.Watchdog {
+		m.watch = recovery{armed: m.live()}
+	}
 	m.config = c
 	return nil
 }
@@ -360,7 +383,28 @@ func (m *Manager) Status() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	v := Snapshot{Config: m.config, State: "stopped"}
-	v.Totals = m.totals()
+	if m.closed {
+		return v
+	}
+	if m.openHistory() == nil {
+		if m.current != nil {
+			m.current.mu.Lock()
+		}
+		v.Totals = m.totals()
+		today := localDay(time.Now().Unix() / 60)
+		if err := m.ledger.db.QueryRow("SELECT COALESCE(SUM(rx+tx),0) FROM daily WHERE day=?", today).Scan(&v.Today); err != nil {
+			v.Detail = err.Error()
+		}
+		if m.current != nil {
+			b := m.current.bucket
+			v.Totals.RX += b.rx
+			v.Totals.TX += b.tx
+			if localDay(b.minute) == today {
+				v.Today += b.rx + b.tx
+			}
+			m.current.mu.Unlock()
+		}
+	}
 	if m.configErr != nil {
 		v.State = "error"
 		v.Detail = m.configErr.Error()
@@ -380,13 +424,22 @@ func (m *Manager) Status() Snapshot {
 	v.History = append([]Sample{}, s.history...)
 	v.Logs = append([]string{}, s.logs...)
 	last := s.last
+	if !last.IsZero() {
+		v.SampleTime = last.Unix()
+	}
 	if s.historyErr != nil {
 		v.Detail = s.historyErr.Error()
 	}
 	s.mu.Unlock()
 	select {
 	case <-s.done:
-		if !m.stopped {
+		if !m.watch.next.IsZero() {
+			v.State = "retry"
+			v.RetryIn = max(1, int(time.Until(m.watch.next).Seconds()+0.99))
+		} else if m.watch.exhausted {
+			v.State = "error"
+			v.Detail = limitMessage
+		} else if !m.stopped {
 			v.State = "error"
 			v.Detail = s.diagnostic()
 		}

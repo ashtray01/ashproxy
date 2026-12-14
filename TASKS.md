@@ -10,6 +10,8 @@
 - [x] Allow several client subnets with any mask (`0.0.0.0/0` included), keep lifetime, daily and monthly traffic with a reset, and show the application icon.
 - [x] Give the executable its icon, version and publisher block, and publish 1.0.0 as an authentic ashproxy repository.
 - [x] Verify start, proxying and restart from the packaged ZIP on a clean Windows virtual machine.
+- [x] Add tray controls and status colours, window placement, address copying, graph tooltips, daily and session totals, and client filters.
+- [x] Recover after unexpected core exit with bounded retries and optional Windows notifications.
 - [ ] Add Windows service mode, detailed per-connection control and latency probes.
 - [ ] Add lossless config editing, multi-user management, English localization and update checks.
 - [ ] Complete the Windows test matrix (logout/login hook, Windows 10) and sign the binaries.

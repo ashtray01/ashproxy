@@ -2,7 +2,8 @@
 
 The Windows GUI in desktop/ exposes the current user's login registration
 in Settings. Wails 3.1.0 reads and changes the Run value. The GUI queries
-registration at startup and on focus. Initial launch performs no write.
+registration at startup and on focus. Launch leaves the Run value unchanged.
+The Windows notification service registers its toast activator for the user.
 A second launch focuses the existing window.
 
 Run npm ci and npm run build in desktop/frontend, then go test ./... and
@@ -26,8 +27,21 @@ UI Automation extracted the ZIP to a Unicode path with spaces, launched it
 against a separate profile, clicked Start, sent HTTP and SOCKS5 requests
 through the application, clicked Stop and opened Settings.
 
-The preview is distributed as a CI artifact. The beta tag is reserved for the
-remaining acceptance criteria.
+Tagged pushes publish a ZIP and SHA256SUMS.txt through GitHub Actions.
+
+## 1.1.0
+
+The desktop supervisor ticks once per second outside the WebView. Monitor
+serializes recovery with manager operations. Only a ready core arms recovery.
+The rolling five-minute budget counts automatic attempts even after success.
+Stop, shutdown and manual starts clear the pending retry. A missing heartbeat
+changes the tray state without killing a live process.
+
+The integration tests terminate only their own temporary core. They cover
+recovery, retry delays, cancellation, exhaustion, opt-out and live daily totals.
+For a Windows smoke test use a separate user profile. Check the tray commands
+and status colours, position after relaunch, clipboard, and Windows toasts on
+a test core exit. Verify Stop during the countdown cancels the pending retry.
 
 ## Client subnets, traffic totals and the icon
 

@@ -7,6 +7,8 @@ type Config = {
   AutoStart: boolean
   StartHidden: boolean
   CloseToTray: boolean
+  Watchdog: boolean
+  Notifications: boolean
   User: string
   DownloadKbps: number
   UploadKbps: number
@@ -22,6 +24,9 @@ type View = {
   Detail: string
   Config: Config
   Uptime: number
+  Today: number
+  RetryIn: number
+  SampleTime: number
   RX: number
   TX: number
   Totals: Totals
@@ -91,6 +96,12 @@ period.onchange = () => {
   if (Number(period.value)) void refreshHistory()
   else chart(view?.History || [])
 }
+let pointerX: number | undefined
+const tip = el('point')
+el('chart').onmouseleave = () => {
+  pointerX = undefined
+  tip.hidden = true
+}
 function chart(points: Sample[]) {
   const minutes = Number(period.value)
   if (!minutes) points = points.slice(-60)
@@ -159,22 +170,31 @@ function chart(points: Sample[]) {
     })
     g.stroke()
   }
-  canvas.onmousemove = (e) => {
-    const i =
-      Math.round(((e.offsetX - left) / (w - left)) * (seriesSize - 1)) -
+  const hover = (x: number) => {
+    const i = Math.round(((x - left) / (w - left)) * (seriesSize - 1)) -
       (seriesSize - points.length)
-    if (points[i])
-      canvas.title =
-        'RX ' + size(points[i].RX) + '/с · TX ' + size(points[i].TX) + '/с'
-    else canvas.title = ''
+    const p = points[i]
+    tip.hidden = !p || x < left
+    if (tip.hidden) return
+    const step = minutes > 60 ? Math.ceil(minutes / 720) * 60 : minutes === 60 ? 10 : 1
+    const end = minutes > 60 ? Math.floor(fetched / 60000) * 60 + 60 :
+      Math.floor((minutes ? Date.now() / 1000 : view?.SampleTime || Date.now() / 1000)) + 1
+    const t = new Date((end - step * (points.length - i)) * 1000)
+    const label = minutes > 60 ? t.toLocaleString('ru', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : t.toLocaleTimeString('ru')
+    tip.textContent = label + '   ↓ ' + size(p.RX) + '/с   ↑ ' + size(p.TX) + '/с'
+    tip.style.left = Math.max(0, Math.min(x - tip.offsetWidth / 2, w - tip.offsetWidth)) + 'px'
   }
+  canvas.onmousemove = (e) => hover(pointerX = e.offsetX)
+  if (pointerX !== undefined) hover(pointerX)
 }
 function rows() {
   const body = el('rows')
   body.replaceChildren()
-  const q = el<HTMLInputElement>('search').value.toLowerCase()
+  const q = el<HTMLInputElement>('search').value.trim().toLowerCase()
+  const protocol = el<HTMLSelectElement>('protocol').value
   for (const c of view?.Clients || []) {
-    if (!(c.Address + ' ' + c.Protocol).toLowerCase().includes(q)) continue
+    if (protocol && c.Protocol !== protocol) continue
+    if (!(c.Address + ' ' + c.Port + ' ' + c.Protocol).toLowerCase().includes(q)) continue
     const tr = document.createElement('tr')
     for (const value of [c.Address, c.Port, c.Protocol]) {
       const td = document.createElement('td')
@@ -183,8 +203,9 @@ function rows() {
     }
     body.append(tr)
   }
+  el('matches').textContent = body.childElementCount + ' из ' + (view?.Clients?.length || 0)
   el('empty').hidden = !!body.childElementCount
-  el('empty').textContent = q ? 'Совпадений нет' : 'Активных соединений нет'
+  el('empty').textContent = q || protocol ? 'Совпадений нет' : 'Активных соединений нет'
 }
 const form = el<HTMLFormElement>('configform')
 const input = (name: string) =>
@@ -249,24 +270,44 @@ function formatUptime(seconds: number) {
   return days ? days + ' д ' + time : time
 }
 
+function endpoint(id: string, protocol: string, host: string, port: number) {
+  const button = el<HTMLButtonElement>(id)
+  const address = host + ':' + port
+  button.hidden = !port
+  if (button.dataset.address === address) return
+  button.dataset.address = address
+  const label = protocol + ' ' + address
+  button.textContent = label
+  button.title = 'Скопировать ' + address
+  button.onclick = async () => {
+    try {
+      await (await runtime).Clipboard.SetText(address)
+      button.textContent = '✓ Скопировано'
+    } catch {
+      message('Не удалось скопировать ' + address)
+    }
+    setTimeout(() => {
+      if (button.dataset.address === address) button.textContent = label
+    }, 1400)
+  }
+}
 function draw(v: View) {
+  if (view?.Detail && !v.Detail && el('error').textContent === view.Detail) message('')
   view = v
   const c = v.Config,
     active = ['running', 'lost'].includes(v.State)
   el('state').dataset.state = v.State
-  el('state').textContent = states[v.State] || v.State
+  el('state').textContent = v.State === 'retry' ? 'Перезапуск через ' + v.RetryIn + ' с' : states[v.State] || v.State
   el<HTMLButtonElement>('start').disabled = busy || active
-  el<HTMLButtonElement>('stop').disabled = busy || !active
+  el<HTMLButtonElement>('stop').disabled = busy || (!active && v.State !== 'retry')
   el<HTMLButtonElement>('restart').disabled = busy || !active
   el('uptime').textContent = active
     ? formatUptime(v.Uptime)
     : '—'
-  el('listeners').textContent = [
-    c.HTTP ? 'HTTP ' + c.Bind + ':' + c.HTTP : '',
-    c.SOCKS ? 'SOCKS5 ' + c.Bind + ':' + c.SOCKS : '',
-  ]
-    .filter(Boolean)
-    .join('   ·   ')
+  endpoint('httpCopy', 'HTTP', c.Bind, c.HTTP)
+  endpoint('socksCopy', 'SOCKS5', c.Bind, c.SOCKS)
+  el('today').textContent = size(v.Today)
+  el('sessionSum').textContent = size(v.RX + v.TX)
   el('rx').textContent = size(v.RX)
   el('tx').textContent = size(v.TX)
   const total = v.Totals || { RX: 0, TX: 0, Since: 0 }
@@ -317,6 +358,8 @@ function draw(v: View) {
     ['auto', 'AutoStart'],
     ['hidden', 'StartHidden'],
     ['closeToTray', 'CloseToTray'],
+    ['watchdog', 'Watchdog'],
+    ['notifications', 'Notifications'],
   ] as const) {
     el<HTMLInputElement>(id).checked = c[key]
     el<HTMLInputElement>(id).disabled = busy
@@ -410,6 +453,8 @@ for (const [id, key] of [
   ['auto', 'AutoStart'],
   ['hidden', 'StartHidden'],
   ['closeToTray', 'CloseToTray'],
+  ['watchdog', 'Watchdog'],
+  ['notifications', 'Notifications'],
 ])
   el<HTMLInputElement>(id).onchange = (e) => {
     if (view)
@@ -460,6 +505,7 @@ el('restore').onclick = async () => {
   }
 }
 el('search').oninput = rows
+el('protocol').onchange = rows
 input('Allowed').oninput = checkAllowed
 el('resetstats').onclick = async () => {
   if (
@@ -492,9 +538,10 @@ theme.onchange = () => {
   applyTheme()
 }
 applyTheme()
-window.addEventListener('resize', () => {
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll() })
+new ResizeObserver(() => {
   if (view) chart(Number(period.value) ? historic : view.History || [])
-})
+}).observe(el('chart'))
 void poll()
 setInterval(() => {
   if (!document.hidden) void poll()

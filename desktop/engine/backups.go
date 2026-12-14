@@ -71,7 +71,7 @@ func (m *Manager) Restore(name string) error {
 	if err != nil {
 		return err
 	}
-	var stored storedConfig
+	stored := storedConfig{Config: defaults()}
 	if err = json.Unmarshal(data, &stored); err != nil {
 		return err
 	}

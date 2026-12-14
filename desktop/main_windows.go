@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
 	"os"
@@ -29,11 +30,14 @@ func main() {
 		log.Fatal(err)
 	}
 	manager := engine.New(filepath.Join(filepath.Dir(exe), "core", "3proxy.exe"), filepath.Join(profile, "AshProxy"))
+	ctx, cancel := context.WithCancel(context.Background())
+	notifier := &desktopNotifications{}
+	placement := windowPlacement{path: filepath.Join(profile, "AshProxy", "window.json")}
 	app := application.New(application.Options{
 		Name:       "AshProxy",
 		Icon:       appIcon,
-		Services:   []application.Service{application.NewService(service), application.NewService(manager)},
-		OnShutdown: manager.Close,
+		Services:   []application.Service{application.NewService(service), application.NewService(manager), application.NewService(notifier)},
+		OnShutdown: func() { cancel(); placement.save(); manager.Close() },
 		Assets:     application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "io.github.ashtray01.ashproxy",
@@ -67,8 +71,36 @@ func main() {
 	menu := app.NewMenu()
 	menu.Add("Открыть AshProxy").OnClick(func(*application.Context) { show() })
 	menu.Add("Свернуть в трей").OnClick(func(*application.Context) { window.Hide() })
+	menu.AddSeparator()
+	control := func(label string, action func() error) *application.MenuItem {
+		return menu.Add(label).OnClick(func(*application.Context) {
+			go func() {
+				if err := action(); err != nil {
+					show()
+					app.Dialog.Error().SetMessage(err.Error()).Show()
+				}
+			}()
+		})
+	}
+	start := control("Запустить прокси", manager.Start)
+	stop := control("Остановить прокси", manager.Stop)
+	restart := control("Перезапустить прокси", manager.Restart)
+	menu.AddSeparator()
 	menu.Add("Выход").OnClick(func(*application.Context) { app.Quit() })
 	tray.SetMenu(menu)
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		placement.restore(app, window)
+		go supervise(ctx, manager, notifier, func(state string) {
+			tray.SetIcon(statusIcon(state))
+			tray.SetTooltip("AshProxy · " + stateLabels[state])
+			active := state == "running" || state == "lost"
+			application.InvokeSync(func() {
+				start.SetEnabled(!active)
+				stop.SetEnabled(active || state == "retry")
+				restart.SetEnabled(active)
+			})
+		})
+	})
 	if config.AutoStart {
 		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 			go func() {

@@ -7,7 +7,7 @@
   </head>
   <body>
     <header>
-      <div><strong>AshProxy</strong><small>1.0.2 · ядро 3proxy 1.0.4</small></div>
+      <div><strong>AshProxy</strong><small>1.1.0 · ядро 3proxy 1.0.4</small></div>
       <span id="state" role="status">…</span>
     </header>
     <div id="error" role="alert" hidden></div>
@@ -19,12 +19,19 @@
           ><button id="restart" disabled>Перезапустить</button
           ><time id="uptime">—</time>
         </div>
-        <div id="listeners"></div>
+        <div id="listeners">
+          <button id="httpCopy" hidden></button>
+          <button id="socksCopy" hidden></button>
+        </div>
         <div class="metrics">
           <div><small>Приём · RX</small><b id="rx">—</b></div>
           <div><small>Передача · TX</small><b id="tx">—</b></div>
           <div><small>Клиенты</small><b id="count">—</b></div>
           <div><small>Всего за всё время</small><b id="total">—</b></div>
+        </div>
+        <div class="summary">
+          <span>За сеанс <b id="sessionSum">—</b></span>
+          <span>Сегодня <b id="today">—</b></span>
         </div>
         <div class="caption">
           <strong>Скорость передачи</strong
@@ -37,22 +44,28 @@
             <option value="43200">30 дней</option>
           </select>
         </div>
-        <canvas
+        <div class="plot"><canvas
           id="chart"
           role="img"
           aria-label="График скорости RX и TX"
         ></canvas>
+          <output id="point" hidden></output>
+        </div>
         <div class="caption">
           <small id="rate">—</small><small id="sessions">—</small>
         </div>
       </section>
       <section id="clients" hidden>
         <h1>Активные соединения</h1>
-        <input
+        <div class="toolbar"><input
           id="search"
           type="search"
-          placeholder="Фильтр по IP или протоколу"
+          placeholder="IP, порт или протокол" aria-label="Поиск соединений"
         />
+        <select id="protocol" aria-label="Протокол">
+          <option value="">Все протоколы</option><option>HTTP</option><option>SOCKS5</option>
+        </select>
+        <small id="matches"></small></div>
         <table>
           <thead>
             <tr>
@@ -208,7 +221,7 @@
       <section id="settings" hidden>
         <h1>Настройки</h1>
         <fieldset>
-          <legend>Запуск</legend>
+          <legend>Запуск и окно</legend>
           <label
             ><input id="startup" type="checkbox" disabled /> Запускать AshProxy
             вместе с Windows</label
@@ -224,6 +237,12 @@
           <label
             ><input id="closeToTray" type="checkbox" disabled /> Убирать в трей при закрытии окна</label
           >
+        </fieldset>
+        <fieldset>
+          <legend>Восстановление ядра</legend>
+          <label><input id="watchdog" type="checkbox" disabled /> Перезапускать ядро при сбое</label>
+          <small>До трёх попыток за 5 минут с паузами 5, 15 и 30 секунд.</small>
+          <label><input id="notifications" type="checkbox" disabled /> Уведомлять о сбоях и исчерпании попыток</label>
         </fieldset>
         <label class="select"
           >Тема

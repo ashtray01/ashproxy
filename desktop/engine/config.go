@@ -13,19 +13,21 @@ import (
 
 // Config contains only values that can be represented safely as 3proxy directives.
 type Config struct {
-	Bind         string
-	Allowed      string
-	HTTP         int
-	SOCKS        int
-	AutoStart    bool
-	StartHidden  bool
-	CloseToTray  bool
-	User         string
-	verifier     string
-	DownloadKbps int
-	UploadKbps   int
-	ParentType   string
-	ParentAddr   string
+	Bind          string
+	Allowed       string
+	HTTP          int
+	SOCKS         int
+	AutoStart     bool
+	StartHidden   bool
+	CloseToTray   bool
+	Watchdog      bool
+	Notifications bool
+	User          string
+	verifier      string
+	DownloadKbps  int
+	UploadKbps    int
+	ParentType    string
+	ParentAddr    string
 }
 
 type storedConfig struct {
@@ -37,7 +39,7 @@ var usernamePattern = regexp.MustCompile("^[A-Za-z0-9._-]{1,32}$")
 var verifierPattern = regexp.MustCompile(`^\$3\$[0-9a-f]{32}\$[A-Za-z0-9./]{22}$`)
 
 func defaults() Config {
-	return Config{CloseToTray: true, Bind: "127.0.0.1", Allowed: "127.0.0.1/32", HTTP: 3128, SOCKS: 1080}
+	return Config{CloseToTray: true, Watchdog: true, Notifications: true, Bind: "127.0.0.1", Allowed: "127.0.0.1/32", HTTP: 3128, SOCKS: 1080}
 }
 
 // parseAllowed reads client subnets separated by commas, semicolons or spaces.

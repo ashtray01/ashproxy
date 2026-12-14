@@ -248,7 +248,7 @@ func TestCloseToTray(t *testing.T) {
 			}
 		}
 		c, err := load(dir)
-		if err != nil || !c.CloseToTray {
+		if err != nil || !c.CloseToTray || !c.Watchdog || !c.Notifications {
 			t.Fatalf("default: %v, %v", c.CloseToTray, err)
 		}
 	}
@@ -256,11 +256,13 @@ func TestCloseToTray(t *testing.T) {
 	defer m.Close()
 	c := m.Configuration()
 	c.CloseToTray = false
+	c.Notifications = false
+	c.Watchdog = false
 	if err := m.Save(c); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := load(dir)
-	if err != nil || saved.CloseToTray {
+	if err != nil || saved.CloseToTray || saved.Notifications || saved.Watchdog {
 		t.Fatalf("disabled: %v, %v", saved.CloseToTray, err)
 	}
 }
