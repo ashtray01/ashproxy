@@ -6,6 +6,7 @@ type Config = {
   SOCKS: number
   AutoStart: boolean
   StartHidden: boolean
+  CloseToTray: boolean
   User: string
   DownloadKbps: number
   UploadKbps: number
@@ -242,6 +243,12 @@ async function refreshStats() {
     message(e)
   }
 }
+function formatUptime(seconds: number) {
+  const days = Math.floor(seconds / 86400)
+  const time = new Date((seconds % 86400) * 1000).toISOString().slice(11, 19)
+  return days ? days + ' д ' + time : time
+}
+
 function draw(v: View) {
   view = v
   const c = v.Config,
@@ -252,7 +259,7 @@ function draw(v: View) {
   el<HTMLButtonElement>('stop').disabled = busy || !active
   el<HTMLButtonElement>('restart').disabled = busy || !active
   el('uptime').textContent = active
-    ? new Date(v.Uptime * 1000).toISOString().slice(11, 19)
+    ? formatUptime(v.Uptime)
     : '—'
   el('listeners').textContent = [
     c.HTTP ? 'HTTP ' + c.Bind + ':' + c.HTTP : '',
@@ -309,6 +316,7 @@ function draw(v: View) {
   for (const [id, key] of [
     ['auto', 'AutoStart'],
     ['hidden', 'StartHidden'],
+    ['closeToTray', 'CloseToTray'],
   ] as const) {
     el<HTMLInputElement>(id).checked = c[key]
     el<HTMLInputElement>(id).disabled = busy
@@ -401,6 +409,7 @@ form.onsubmit = async (e) => {
 for (const [id, key] of [
   ['auto', 'AutoStart'],
   ['hidden', 'StartHidden'],
+  ['closeToTray', 'CloseToTray'],
 ])
   el<HTMLInputElement>(id).onchange = (e) => {
     if (view)

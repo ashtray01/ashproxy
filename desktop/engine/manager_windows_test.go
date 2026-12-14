@@ -238,3 +238,29 @@ func TestInvalidSettings(t *testing.T) {
 		t.Fatal("disabled HTTP listener")
 	}
 }
+
+func TestCloseToTray(t *testing.T) {
+	dir := t.TempDir()
+	for _, data := range []string{"", "{}"} {
+		if data != "" {
+			if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c, err := load(dir)
+		if err != nil || !c.CloseToTray {
+			t.Fatalf("default: %v, %v", c.CloseToTray, err)
+		}
+	}
+	m := New("", dir)
+	defer m.Close()
+	c := m.Configuration()
+	c.CloseToTray = false
+	if err := m.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := load(dir)
+	if err != nil || saved.CloseToTray {
+		t.Fatalf("disabled: %v, %v", saved.CloseToTray, err)
+	}
+}

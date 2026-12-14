@@ -53,6 +53,12 @@ func main() {
 		MinWidth: 400, MinHeight: 300,
 		Hidden: config.StartHidden,
 	})
+	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if manager.Configuration().CloseToTray {
+			event.Cancel()
+			window.Hide()
+		}
+	})
 	show := func() { window.Show(); window.Restore(); window.Focus() }
 	tray := app.SystemTray.New()
 	tray.SetIcon(appIcon)
