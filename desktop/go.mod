@@ -3,7 +3,7 @@ module github.com/ashtray01/ashproxy/desktop
 go 1.26.1
 
 require (
-	github.com/mattn/go-sqlite3 v1.14.32
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/sys v0.48.0
 )
